@@ -253,6 +253,13 @@ textarea {
   gap: 12px;
 }
 
+.job-list.expanded {
+  max-height: min(620px, 70vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 6px;
+}
+
 .job-card,
 .history-card {
   border: 1px solid var(--line);

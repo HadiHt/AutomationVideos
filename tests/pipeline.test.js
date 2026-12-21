@@ -31,6 +31,14 @@ test("caption chunking never crosses sentence boundaries", () => {
   assert.deepEqual(captions, ["The first sentence", "ends here.", "The next one", "starts cleanly."]);
 });
 
+test("narration text normalizes typography that crashes Piper", () => {
+  const input = "“Now I know my ABCs…” — it’s easy.\uD83D\uDE00";
+  const result = pipelineInternals.normalizeNarrationText(input);
+
+  assert.equal(result, '"Now I know my ABCs..." - it\'s easy.');
+  assert.doesNotMatch(result, /[\uD800-\uDFFF]/);
+});
+
 test("caption timeline keeps later captions on screen proportionally to text length", () => {
   const timeline = pipelineInternals.buildCaptionTimeline(
     ["Short line", "This caption chunk is meaningfully longer", "End"],
@@ -79,6 +87,26 @@ test("deepReplace injects prompt and dimensions into a workflow tree", () => {
   assert.equal(result.prompt, "foggy village at dawn");
   assert.equal(result.nested.width, "1080");
   assert.equal(result.nested.height, "1920");
+});
+
+test("ComfyUI execution errors are surfaced with useful node details", () => {
+  const message = pipelineInternals.extractComfyExecutionError({
+    status: {
+      messages: [
+        ["execution_start", { prompt_id: "test" }],
+        ["execution_error", {
+          node_type: "KSampler",
+          exception_type: "UnicodeEncodeError",
+          exception_message: "progress output could not be encoded"
+        }]
+      ]
+    }
+  });
+
+  assert.equal(
+    message,
+    "ComfyUI KSampler failed (UnicodeEncodeError): progress output could not be encoded"
+  );
 });
 
 test("WAV duration parsing supports metadata chunks added by FFmpeg", () => {

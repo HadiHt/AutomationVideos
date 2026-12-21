@@ -73,6 +73,38 @@ function buildCaptionChunks(text, wordsPerChunk) {
   return chunks;
 }
 
+function normalizeNarrationText(text) {
+  return String(text)
+    .normalize("NFKC")
+    .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
+    .replace(/[\u201C\u201D\u201E\u201F]/g, '"')
+    .replace(/[\u2010-\u2015\u2212]/g, "-")
+    .replace(/\u2026/g, "...")
+    .replace(/[\u00A0\u2007\u202F]/g, " ")
+    .replace(/[\uD800-\uDFFF]/g, "")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, " ");
+}
+
+function extractComfyExecutionError(historyEntry) {
+  const messages = historyEntry?.status?.messages;
+  if (!Array.isArray(messages)) {
+    return null;
+  }
+
+  const errorEvent = [...messages].reverse().find(
+    (message) => Array.isArray(message) && message[0] === "execution_error"
+  );
+  const details = errorEvent?.[1];
+  if (!details) {
+    return null;
+  }
+
+  const node = details.node_type ? ` ${details.node_type}` : "";
+  const type = details.exception_type ? ` (${details.exception_type})` : "";
+  const reason = String(details.exception_message || "unknown execution error").trim();
+  return `ComfyUI${node} failed${type}: ${reason}`;
+}
+
 function buildCaptionTimeline(chunks, audioDurationSec) {
   if (!chunks.length || audioDurationSec <= 0) {
     return [];
@@ -360,6 +392,10 @@ export class PipelineService {
     }
 
     const rawOutputPath = outputPath.replace(/\.wav$/i, ".raw.wav");
+    const narrationText = normalizeNarrationText(scriptText);
+    if (!narrationText.trim()) {
+      throw new Error("The script does not contain any text that Piper can narrate.");
+    }
     const args = [
       ...this.config.pipeline.piperArgs,
       "--model",
@@ -373,7 +409,7 @@ export class PipelineService {
     }
 
     await runCommand(this.config.pipeline.piperExecutable, args, {
-      stdin: scriptText
+      stdin: narrationText
     });
 
     if (!this.config.pipeline.voiceMasteringEnabled) {
@@ -487,8 +523,16 @@ export class PipelineService {
       }
 
       const body = await response.json();
-      if (body[promptId]?.outputs) {
-        return body[promptId];
+      const historyEntry = body[promptId];
+      if (historyEntry) {
+        const executionError = extractComfyExecutionError(historyEntry);
+        if (executionError) {
+          throw new Error(executionError);
+        }
+
+        if (historyEntry.status?.completed && historyEntry.outputs) {
+          return historyEntry;
+        }
       }
 
       await new Promise((resolve) => setTimeout(resolve, 1500));
@@ -552,7 +596,9 @@ export const pipelineInternals = {
   splitIntoSentences,
   buildSceneChunks,
   buildCaptionChunks,
+  normalizeNarrationText,
   buildCaptionTimeline,
   wavDurationSeconds,
-  deepReplace
+  deepReplace,
+  extractComfyExecutionError
 };

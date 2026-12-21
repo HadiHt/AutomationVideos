@@ -8,7 +8,8 @@ const state = {
     paused: true
   },
   lastJobSnapshot: null,
-  publishFormJobId: null
+  publishFormJobId: null,
+  showAllJobs: false
 };
 
 async function api(path, options = {}) {
@@ -175,7 +176,13 @@ function renderAccount() {
 
 function renderJobs() {
   const node = document.getElementById("jobs-list");
+  const toggle = document.getElementById("toggle-jobs");
   const jobs = state.app?.jobs || [];
+
+  toggle.hidden = jobs.length <= 4;
+  toggle.textContent = state.showAllJobs ? "Show recent only" : `Show all ${jobs.length} jobs`;
+  toggle.setAttribute("aria-expanded", String(state.showAllJobs));
+  node.classList.toggle("expanded", state.showAllJobs);
 
   if (!jobs.length) {
     node.innerHTML = `<div class="empty-state"><p>No jobs yet. Generate your first script-to-video run.</p></div>`;
@@ -186,7 +193,9 @@ function renderJobs() {
     state.selectedJobId = jobs[0].id;
   }
 
-  node.innerHTML = jobs
+  const visibleJobs = state.showAllJobs ? jobs : jobs.slice(0, 4);
+
+  node.innerHTML = visibleJobs
     .map((job) => {
       const active = job.id === state.selectedJobId ? "active" : "";
       return `
@@ -519,6 +528,11 @@ async function init() {
   document.getElementById("refresh-creator-info").addEventListener("click", (event) => {
     event.preventDefault();
     handleRefreshCreator().catch((error) => setStatus(error.message));
+  });
+
+  document.getElementById("toggle-jobs").addEventListener("click", () => {
+    state.showAllJobs = !state.showAllJobs;
+    renderJobs();
   });
 
   document.getElementById("publish-form").addEventListener("submit", (event) => {
